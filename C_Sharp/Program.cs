@@ -4,6 +4,7 @@
 // -R)
 
 using System;
+using IO = System.IO;
 using RE = System.Text.RegularExpressions;
 namespace GrepThing;
 
@@ -39,8 +40,11 @@ class Program {
 
         Console.WriteLine($"Using regex pattern {pattern}");
 
-        System.IO.StreamReader reader = new(Console.OpenStandardInput());
+        IO.StreamReader reader = new(Console.OpenStandardInput());
 
+        // TODO: Figure out how foreach actually works, and the kind of interface it expects, and
+        // how I can take a StreamReader and get an iterator over lines and feed that into a
+        // foreach.
         string? line = null;
         while((line = reader.ReadLine()) != null) {
             Greppy.GrepLine(line, pattern);
