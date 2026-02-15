@@ -4,39 +4,46 @@
 // -R)
 
 using System;
+using RE = System.Text.RegularExpressions;
 namespace GrepThing;
 
-class Program {
-    private static string Normalize(string input) {
-        return String.Join (
-            " ",
-            input.Split(" ", StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => Char.ToUpper(s[0]) + s[1..].ToLower())
-        );
+class Greppy {
+    public static void GrepLine(string line, RE.Regex pattern) {
+        if(pattern.IsMatch(line)) {
+            Console.WriteLine(line);
+        }
     }
+}
 
+class Program {
     static void Main(string[] args) {
-        Console.Write($"There are {args.Length} arguments passed.");
-        if(args.Length > 0) {
-            Console.WriteLine(" They are:");
-            foreach(string arg in args) {
-                Console.WriteLine($"\"{arg}\""); // We have modern string interpolation!
-            }
-        } else {
-            Console.WriteLine();
+        // parse command line arguments to get a list of files
+        // if the list is empty, read from the stdin stream
+        // else, take all the files and get the stream for them
+        // If the list of streams exceed 1, configuure the matcher to print an associated filename
+
+        if(args.Length == 0) {
+            Console.Error.WriteLine("\x1b[1;91mfatal:\x1b[m no argument for regex provided!");
+            Environment.Exit(69);
         }
 
-        Console.Error.Write("\x1b[1;95mWho are you, by the way? \x1b[97m>\x1b[m ");
-        string? name = Console.ReadLine();
+        Console.Error.WriteLine("Made it here");
 
-        // There's gotta be a better way of doing the following.
-        if(name == null) {
-            Console.Error.WriteLine("Uhmmm, I still don't know what your name is... screw you.");
-            return;
+        RE.Regex? pattern = null;
+        try {
+            pattern = new RE.Regex(args[0]);
+        } catch(ArgumentException e) { // TODO: Experiment with custom exception handling here.
+            Console.Error.WriteLine($"\x1b[1;91mfatal: \x1b[m cannot compile \"{args[0]}\": {e.Message}");
+            Environment.Exit(67);
         }
 
-        // String formatting in this way also works. But it's worse since if an interpolation error
-        // occurs, you won't know until runtime.
-        Console.Error.WriteLine("Nice to meet you, \x1b[1;97m{0}\x1b[m!", Normalize(name));
+        Console.WriteLine($"Using regex pattern {pattern}");
+
+        System.IO.StreamReader reader = new(Console.OpenStandardInput());
+
+        string? line = null;
+        while((line = reader.ReadLine()) != null) {
+            Greppy.GrepLine(line, pattern);
+        }
     }
 }
