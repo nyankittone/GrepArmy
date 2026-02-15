@@ -3,16 +3,57 @@
 // of regex I want, and have support for some basic flags (exact string match, -i, --help, -v, -o,
 // -R)
 
+// TODO: Implement reading from either a file or multiple files
+// TODO: Implement exact string highlighting
+// TODO: Implement not doing highlighting if stdout is not a terminal
+// TODO: Implement -i, --help, -v, -o, -R
+
 using System;
 using IO = System.IO;
 using RE = System.Text.RegularExpressions;
 namespace GrepThing;
 
-class Greppy {
-    public static void GrepLine(string line, RE.Regex pattern) {
-        if(pattern.IsMatch(line)) {
-            Console.WriteLine(line);
+class Grepper {
+    readonly RE.Regex regex;
+
+    public Grepper(string pattern) {
+        regex = new RE.Regex(pattern);
+    }
+
+    // For simplicity's sake, I will just have this take responsibility of printing to stdout. The
+    // hard part anyway is coming up with a unified way to represent configuration of this how this
+    // should grep.
+    // TODO: Don't use bool here, use an enum with a more descriptive name
+    private bool Grep(IO.StreamReader stream, string? resourceName, string? prefix) {
+        // TODO: Figure out how foreach actually works, and the kind of interface it expects, and
+        // how I can take a StreamReader and get an iterator over lines and feed that into a
+        // foreach.
+        try {
+            string? line = null;
+            while((line = stream.ReadLine()) != null) {
+                if(regex.IsMatch(line)) {
+                    Console.WriteLine("{0}{1}", prefix == null ? "" : prefix, line);
+                }
+            }
+        } catch(Exception e) {
+            Console.Error.WriteLine (
+                "\x1b[1;93mwarn:\x1b[m failed to read {0}: {1}",
+                resourceName == null ? "stream" : resourceName,
+                e
+            );
+
+            return false;
         }
+
+        return true;
+    }
+
+    public bool GrepOne(IO.StreamReader stream) {
+        return Grep(stream, null, null);
+    }
+
+    public bool GrepOne(IO.StreamReader stream, string? resourceName) {
+        return Grep(stream, resourceName, null);
     }
 }
 
@@ -28,26 +69,15 @@ class Program {
             Environment.Exit(69);
         }
 
-        Console.Error.WriteLine("Made it here");
-
-        RE.Regex? pattern = null;
+        Grepper? grepper = null;
         try {
-            pattern = new RE.Regex(args[0]);
+            grepper = new Grepper(args[0]);
         } catch(ArgumentException e) { // TODO: Experiment with custom exception handling here.
             Console.Error.WriteLine($"\x1b[1;91mfatal: \x1b[m cannot compile \"{args[0]}\": {e.Message}");
             Environment.Exit(67);
         }
 
-        Console.WriteLine($"Using regex pattern {pattern}");
-
         IO.StreamReader reader = new(Console.OpenStandardInput());
-
-        // TODO: Figure out how foreach actually works, and the kind of interface it expects, and
-        // how I can take a StreamReader and get an iterator over lines and feed that into a
-        // foreach.
-        string? line = null;
-        while((line = reader.ReadLine()) != null) {
-            Greppy.GrepLine(line, pattern);
-        }
+        grepper.GrepOne(reader, "stdin");
     }
 }
