@@ -3,7 +3,6 @@
 // of regex I want, and have support for some basic flags (exact string match, -i, --help, -v, -o,
 // -R)
 
-// TODO: Implement reading from either a file or multiple files
 // TODO: Implement exact string highlighting
 // TODO: Implement not doing highlighting if stdout is not a terminal
 // TODO: Implement -i, --help, -v, -o, -R
@@ -11,6 +10,7 @@
 using System;
 using IO = System.IO;
 using RE = System.Text.RegularExpressions;
+using Coll = System.Collections.Generic;
 namespace GrepThing;
 
 class Grepper {
@@ -32,7 +32,7 @@ class Grepper {
             string? line = null;
             while((line = stream.ReadLine()) != null) {
                 if(regex.IsMatch(line)) {
-                    Console.WriteLine("{0}{1}", prefix == null ? "" : prefix, line);
+                    Console.WriteLine("{0}{1}", prefix == null ? "" : $"{prefix}:", line);
                 }
             }
         } catch(Exception e) {
@@ -55,14 +55,68 @@ class Grepper {
     public bool GrepOne(IO.StreamReader stream, string? resourceName) {
         return Grep(stream, resourceName, null);
     }
+
+    public int GrepMany(Coll.IEnumerable<(IO.StreamReader, string?)> streams) {
+        int failed = 0;
+
+        // TODO: use a more functional solution here :3
+        foreach((IO.StreamReader stream, string? name) in streams) {
+            if(!Grep(stream, name, name)) {
+                failed++;
+            }
+        }
+
+        return failed;
+    }
+
+    public int GrepMany(Coll.IEnumerable<IO.StreamReader> streams) {
+        return GrepMany(streams.Select(stream => (stream, (string?)"<unknown>")));
+    }
 }
 
 class Program {
+    private static Coll.IEnumerable<(IO.StreamReader, string?)> GimmeFileStreams(string[] files) {
+        foreach(string file in files) {
+            IO.StreamReader? stream = null; // This is sussy wussy :3
+            try {
+                stream = new(file);
+            } catch(Exception e) {
+                Console.Error.WriteLine($"warn: failed to open \"{file}\": {e.Message}");
+                continue;
+            }
+
+            yield return (stream!, file);
+            stream.Dispose(); // This language has RAII, yet I still need to call this... yuck.
+        }
+    }
+
+    private static int GrepFromFilenames(Grepper grepper, string[] files) {
+        switch(files.Length) {
+            case 0: {
+                IO.StreamReader reader = new(Console.OpenStandardInput());
+                grepper.GrepOne(reader, "stdin");
+                reader.Dispose();
+            }
+                break;
+            case 1: {
+                IO.StreamReader reader = new(files[0]);
+                grepper.GrepOne(reader, files[0]);
+                reader.Dispose();
+            }
+                break;
+            default:
+                grepper.GrepMany(GimmeFileStreams(files));
+                break;
+        }
+
+        return 0;
+    }
+
     static void Main(string[] args) {
         // parse command line arguments to get a list of files
         // if the list is empty, read from the stdin stream
         // else, take all the files and get the stream for them
-        // If the list of streams exceed 1, configuure the matcher to print an associated filename
+        // If the list of streams exceed 1, configure the matcher to print an associated filename
 
         if(args.Length == 0) {
             Console.Error.WriteLine("\x1b[1;91mfatal:\x1b[m no argument for regex provided!");
@@ -77,7 +131,6 @@ class Program {
             Environment.Exit(67);
         }
 
-        IO.StreamReader reader = new(Console.OpenStandardInput());
-        grepper.GrepOne(reader, "stdin");
+        GrepFromFilenames(grepper, args[1..]);
     }
 }
