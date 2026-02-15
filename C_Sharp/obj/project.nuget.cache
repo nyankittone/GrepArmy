@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "oY7N3o+Vb40=",
+  "success": true,
+  "projectFilePath": "/home/tiffany/Programming/Grep_Army/C_Sharp/C_Sharp.csproj",
+  "expectedPackageFiles": [
+    "/home/tiffany/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.3/microsoft.aspnetcore.app.ref.10.0.3.nupkg.sha512"
+  ],
+  "logs": []
+}
