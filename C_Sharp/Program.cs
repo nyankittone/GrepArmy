@@ -13,7 +13,11 @@ using Coll = System.Collections.Generic;
 using Txt = System.Text;
 namespace GrepThing;
 
-class HighlightCycle {
+interface IPrefixHighlight {
+    string Highlight(string input);
+}
+
+class HighlightCycle : IPrefixHighlight {
     private readonly string[] highlights;
     private int i = 0;
 
@@ -32,19 +36,29 @@ class HighlightCycle {
     }
 }
 
-
+class NoHighlight : IPrefixHighlight {
+    public string Highlight(string input) {
+        return input;
+    }
+}
 
 class Grepper {
     readonly RE.Regex regex;
-    private HighlightCycle highlights;
+    private IPrefixHighlight prefixHighlighter;
     private Txt.StringBuilder lineBuffer;
 
     public Grepper(string pattern) {
         regex = new RE.Regex(pattern);
-        highlights = new HighlightCycle (
+        lineBuffer = new Txt.StringBuilder(512);
+
+        if(Console.IsOutputRedirected) {
+            prefixHighlights = new NoHighlight();
+            return;
+        }
+
+        prefixHighlights = new HighlightCycle (
             ["\x1b[33m", "\x1b[32m", "\x1b[36m", "\x1b[34m", "\x1b[35m"]
         );
-        lineBuffer = new Txt.StringBuilder(512);
     }
 
     private void FormatMatches(string line, RE.MatchCollection matches, Txt.StringBuilder output) {
@@ -167,10 +181,6 @@ class Program {
         // else, take all the files and get the stream for them
         // If the list of streams exceed 1, configure the matcher to print an associated filename
 
-        if(false && Console.IsOutputRedirected) {
-            Console.WriteLine("redirect deez nuts gottem");
-            Environment.Exit(42069);
-        }
 
         if(args.Length == 0) {
             Console.Error.WriteLine("\x1b[1;91mfatal:\x1b[m no argument for regex provided!");
