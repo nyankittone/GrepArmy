@@ -46,19 +46,26 @@ class Grepper {
     readonly RE.Regex regex;
     private IPrefixHighlight prefixHighlighter;
     private Txt.StringBuilder lineBuffer;
+    private Action<string, RE.MatchCollection, Txt.StringBuilder> matchHighlighter;
 
     public Grepper(string pattern) {
         regex = new RE.Regex(pattern);
         lineBuffer = new Txt.StringBuilder(512);
 
         if(Console.IsOutputRedirected) {
-            prefixHighlights = new NoHighlight();
+            prefixHighlighter = new NoHighlight();
+            matchHighlighter = NoFormatMatches;
             return;
         }
 
-        prefixHighlights = new HighlightCycle (
+        prefixHighlighter = new HighlightCycle (
             ["\x1b[33m", "\x1b[32m", "\x1b[36m", "\x1b[34m", "\x1b[35m"]
         );
+        matchHighlighter = FormatMatches;
+    }
+
+    private void NoFormatMatches(string line, RE.MatchCollection _, Txt.StringBuilder output) {
+        output.Append(line);
     }
 
     private void FormatMatches(string line, RE.MatchCollection matches, Txt.StringBuilder output) {
@@ -86,7 +93,7 @@ class Grepper {
                 if(matches.Count > 0) {
                     lineBuffer.Clear();
                     lineBuffer.Append(getPrefix());
-                    formatMatch(line, matches, lineBuffer);
+                    matchHighlighter(line, matches, lineBuffer);
                     Console.WriteLine("{0}", lineBuffer);
                 }
             }
@@ -121,7 +128,7 @@ class Grepper {
             var prefixCallback = () => name == null ?
                 ""
                 : prefix == null ?
-                (prefix = $"{highlights.Highlight(name)}:")!
+                (prefix = $"{prefixHighlighter.Highlight(name)}:")!
                 : prefix!;
 
             if(!Grep(stream, name, prefixCallback, FormatMatches)) {
