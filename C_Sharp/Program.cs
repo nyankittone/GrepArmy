@@ -85,7 +85,7 @@ class Grepper {
 
     // TODO: Don't use bool here, use an enum with a more descriptive name
     // TODO: Pass in logic for how to handle printing the main matched line.
-    private bool Grep(IO.StreamReader stream, string? resourceName, Func<string> getPrefix, Action<string, RE.MatchCollection, Txt.StringBuilder> formatMatch) {
+    private bool Grep(IO.StreamReader stream, string? resourceName, Func<string> getPrefix) {
         try {
             string? line = null;
             while((line = stream.ReadLine()) != null) {
@@ -111,11 +111,11 @@ class Grepper {
     }
 
     public bool GrepOne(IO.StreamReader stream) {
-        return Grep(stream, null, () => "", FormatMatches);
+        return Grep(stream, null, () => "");
     }
 
     public bool GrepOne(IO.StreamReader stream, string? resourceName) {
-        return Grep(stream, resourceName, () => "", FormatMatches);
+        return Grep(stream, resourceName, () => "");
     }
 
     public int GrepMany(Coll.IEnumerable<(IO.StreamReader, string?)> streams) {
@@ -131,7 +131,7 @@ class Grepper {
                 (prefix = $"{prefixHighlighter.Highlight(name)}:")!
                 : prefix!;
 
-            if(!Grep(stream, name, prefixCallback, FormatMatches)) {
+            if(!Grep(stream, name, prefixCallback)) {
                 failed++;
             }
         }
