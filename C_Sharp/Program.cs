@@ -32,23 +32,23 @@ class HighlightCycle {
     }
 }
 
+
+
 class Grepper {
     readonly RE.Regex regex;
     private HighlightCycle highlights;
-    private Txt.StringBuilder highlightBuffer;
+    private Txt.StringBuilder lineBuffer;
 
     public Grepper(string pattern) {
         regex = new RE.Regex(pattern);
         highlights = new HighlightCycle (
             ["\x1b[33m", "\x1b[32m", "\x1b[36m", "\x1b[34m", "\x1b[35m"]
         );
-        highlightBuffer = new Txt.StringBuilder(512);
+        lineBuffer = new Txt.StringBuilder(512);
     }
 
     private void FormatMatches(string line, RE.MatchCollection matches, Txt.StringBuilder output) {
         // Assuming the matching zones will never overlap. This may be a bug, but I don't know yet.
-        output.Clear();
-
         // I didn't feel like using AppendFormat, teehee :3
         int lastIndex = 0;
         foreach(RE.Match match in matches) {
@@ -62,26 +62,18 @@ class Grepper {
         output.Append(line[lastIndex..]);
     }
 
-    // For simplicity's sake, I will just have this take responsibility of printing to stdout. The
-    // hard part anyway is coming up with a unified way to represent configuration of this how this
-    // should grep.
     // TODO: Don't use bool here, use an enum with a more descriptive name
-    private bool Grep(IO.StreamReader stream, string? resourceName, string? prefix) {
-        string? highlightedPrefix = null;
-
+    // TODO: Pass in logic for how to handle printing the main matched line.
+    private bool Grep(IO.StreamReader stream, string? resourceName, Func<string> getPrefix, Action<string, RE.MatchCollection, Txt.StringBuilder> formatMatch) {
         try {
             string? line = null;
             while((line = stream.ReadLine()) != null) {
                 RE.MatchCollection matches = regex.Matches(line);
                 if(matches.Count > 0) {
-                    highlightedPrefix = prefix == null ?
-                        ""
-                        : highlightedPrefix == null ?
-                        (highlightedPrefix = $"{highlights.Highlight(prefix)}:")
-                        : highlightedPrefix;
-
-                    FormatMatches(line, matches, highlightBuffer);
-                    Console.WriteLine("{0}{1}", highlightedPrefix, highlightBuffer);
+                    lineBuffer.Clear();
+                    lineBuffer.Append(getPrefix());
+                    formatMatch(line, matches, lineBuffer);
+                    Console.WriteLine("{0}", lineBuffer);
                 }
             }
         } catch(Exception e) {
@@ -98,19 +90,27 @@ class Grepper {
     }
 
     public bool GrepOne(IO.StreamReader stream) {
-        return Grep(stream, null, null);
+        return Grep(stream, null, () => "", FormatMatches);
     }
 
     public bool GrepOne(IO.StreamReader stream, string? resourceName) {
-        return Grep(stream, resourceName, null);
+        return Grep(stream, resourceName, () => "", FormatMatches);
     }
 
     public int GrepMany(Coll.IEnumerable<(IO.StreamReader, string?)> streams) {
         int failed = 0;
 
-        // TODO: use a more functional solution here :3
+        // TODO: Look into if using closures in the way I am right here has any negative aspects to
+        // performance within C#.
         foreach((IO.StreamReader stream, string? name) in streams) {
-            if(!Grep(stream, name, name)) {
+            string? prefix = null;
+            var prefixCallback = () => name == null ?
+                ""
+                : prefix == null ?
+                (prefix = $"{highlights.Highlight(name)}:")!
+                : prefix!;
+
+            if(!Grep(stream, name, prefixCallback, FormatMatches)) {
                 failed++;
             }
         }
@@ -166,6 +166,11 @@ class Program {
         // if the list is empty, read from the stdin stream
         // else, take all the files and get the stream for them
         // If the list of streams exceed 1, configure the matcher to print an associated filename
+
+        if(false && Console.IsOutputRedirected) {
+            Console.WriteLine("redirect deez nuts gottem");
+            Environment.Exit(42069);
+        }
 
         if(args.Length == 0) {
             Console.Error.WriteLine("\x1b[1;91mfatal:\x1b[m no argument for regex provided!");
