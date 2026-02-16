@@ -3,7 +3,6 @@
 // of regex I want, and have support for some basic flags (exact string match, -i, --help, -v, -o,
 // -R)
 
-// TODO: Implement exact string highlighting
 // TODO: Implement not doing highlighting if stdout is not a terminal
 // TODO: Implement -i, --help, -v, -o, -R
 
@@ -11,13 +10,56 @@ using System;
 using IO = System.IO;
 using RE = System.Text.RegularExpressions;
 using Coll = System.Collections.Generic;
+using Txt = System.Text;
 namespace GrepThing;
+
+class HighlightCycle {
+    private readonly string[] highlights;
+    private int i = 0;
+
+    public HighlightCycle(string[] highlights) {
+        if(highlights.Length == 0) {
+            throw new Exception("No length!!!");
+        }
+
+        this.highlights = highlights;
+    }
+
+    public string Highlight(string input) {
+        string returned = highlights[i] + input + "\x1b[m";
+        i = (i + 1) % highlights.Length;
+        return returned;
+    }
+}
 
 class Grepper {
     readonly RE.Regex regex;
+    private HighlightCycle highlights;
+    private Txt.StringBuilder highlightBuffer;
 
     public Grepper(string pattern) {
         regex = new RE.Regex(pattern);
+        highlights = new HighlightCycle (
+            ["\x1b[33m", "\x1b[32m", "\x1b[36m", "\x1b[34m", "\x1b[35m"]
+        );
+        highlightBuffer = new Txt.StringBuilder(512);
+    }
+
+    private void FormatMatches(string line, RE.MatchCollection matches, Txt.StringBuilder output) {
+        // Assuming the matching zones will never overlap. This may be a bug, but I don't know yet.
+        output.Clear();
+
+        // I didn't feel like using AppendFormat, teehee :3
+        int lastIndex = 0;
+        foreach(RE.Match match in matches) {
+            output.Append(line[lastIndex..match.Index]);
+            output.Append("\x1b[1;91m");
+            output.Append(line[match.Index..(match.Index + match.Value.Length)]);
+            output.Append("\x1b[m");
+            lastIndex = match.Index + match.Value.Length;
+        }
+
+        output.Append(line[lastIndex..]);
     }
 
     // For simplicity's sake, I will just have this take responsibility of printing to stdout. The
@@ -25,14 +67,21 @@ class Grepper {
     // should grep.
     // TODO: Don't use bool here, use an enum with a more descriptive name
     private bool Grep(IO.StreamReader stream, string? resourceName, string? prefix) {
-        // TODO: Figure out how foreach actually works, and the kind of interface it expects, and
-        // how I can take a StreamReader and get an iterator over lines and feed that into a
-        // foreach.
+        string? highlightedPrefix = null;
+
         try {
             string? line = null;
             while((line = stream.ReadLine()) != null) {
-                if(regex.IsMatch(line)) {
-                    Console.WriteLine("{0}{1}", prefix == null ? "" : $"{prefix}:", line);
+                RE.MatchCollection matches = regex.Matches(line);
+                if(matches.Count > 0) {
+                    highlightedPrefix = prefix == null ?
+                        ""
+                        : highlightedPrefix == null ?
+                        (highlightedPrefix = $"{highlights.Highlight(prefix)}:")
+                        : highlightedPrefix;
+
+                    FormatMatches(line, matches, highlightBuffer);
+                    Console.WriteLine("{0}{1}", highlightedPrefix, highlightBuffer);
                 }
             }
         } catch(Exception e) {
