@@ -3,7 +3,6 @@
 // of regex I want, and have support for some basic flags (exact string match, -i, --help, -v, -o,
 // -R)
 
-// TODO: Implement not doing highlighting if stdout is not a terminal
 // TODO: Implement -i, --help, -v, -o, -R
 
 using System;
@@ -48,8 +47,8 @@ class Grepper {
     private Txt.StringBuilder lineBuffer;
     private Action<string, RE.MatchCollection, Txt.StringBuilder> matchHighlighter;
 
-    public Grepper(string pattern) {
-        regex = new RE.Regex(pattern);
+    public Grepper(string pattern, RE.RegexOptions options) {
+        regex = new RE.Regex(pattern, options);
         lineBuffer = new Txt.StringBuilder(512);
 
         if(Console.IsOutputRedirected) {
@@ -85,14 +84,21 @@ class Grepper {
 
     // TODO: Don't use bool here, use an enum with a more descriptive name
     // TODO: Pass in logic for how to handle printing the main matched line.
-    private bool Grep(IO.StreamReader stream, string? resourceName, Func<string> getPrefix) {
+    private bool Grep(IO.StreamReader stream, string? resourceName, string? initPrefix) {
+        string? prefix = null;
+
         try {
             string? line = null;
             while((line = stream.ReadLine()) != null) {
                 RE.MatchCollection matches = regex.Matches(line);
                 if(matches.Count > 0) {
                     lineBuffer.Clear();
-                    lineBuffer.Append(getPrefix());
+                    lineBuffer.Append(initPrefix == null ? // TODO: Make this more effifient or
+                                                           // smthn
+                        ""
+                        : prefix == null ?
+                        (prefix = $"{prefixHighlighter.Highlight(initPrefix)}:")!
+                        : prefix!);
                     matchHighlighter(line, matches, lineBuffer);
                     Console.WriteLine("{0}", lineBuffer);
                 }
@@ -111,11 +117,11 @@ class Grepper {
     }
 
     public bool GrepOne(IO.StreamReader stream) {
-        return Grep(stream, null, () => "");
+        return Grep(stream, null, null);
     }
 
     public bool GrepOne(IO.StreamReader stream, string? resourceName) {
-        return Grep(stream, resourceName, () => "");
+        return Grep(stream, resourceName, null);
     }
 
     public int GrepMany(Coll.IEnumerable<(IO.StreamReader, string?)> streams) {
@@ -124,14 +130,7 @@ class Grepper {
         // TODO: Look into if using closures in the way I am right here has any negative aspects to
         // performance within C#.
         foreach((IO.StreamReader stream, string? name) in streams) {
-            string? prefix = null;
-            var prefixCallback = () => name == null ?
-                ""
-                : prefix == null ?
-                (prefix = $"{prefixHighlighter.Highlight(name)}:")!
-                : prefix!;
-
-            if(!Grep(stream, name, prefixCallback)) {
+            if(!Grep(stream, name, name)) {
                 failed++;
             }
         }
@@ -141,6 +140,40 @@ class Grepper {
 
     public int GrepMany(Coll.IEnumerable<IO.StreamReader> streams) {
         return GrepMany(streams.Select(stream => (stream, (string?)"<unknown>")));
+    }
+}
+
+struct Args {
+    public bool Help {get; } = false;
+    public bool CaseSensitive {get; } = true;
+    public bool Invert {get; } = false;
+    public bool OnlyMatches {get; } = true;
+    public bool Recursive {get; } = false;
+    public string? Pattern {get; } = null;
+    public string[]? Resources {get ;} = null;
+
+    public Args(string[] args) {
+        try {
+            Pattern = args[0];
+            Resources = args[1..];
+        } catch(IndexOutOfRangeException) {
+            Console.Error.WriteLine("\x1b[1;91mfatal:\x1b[m no arguments provided!");
+            Environment.Exit(1);
+        }
+    }
+
+    public Grepper MakeGrepper() {
+        // We need to customize a grepper based on CaseSensitive, Invert, OnlyMatches, and Pattern.
+        RE.RegexOptions options = CaseSensitive ? RE.RegexOptions.None : RE.RegexOptions.IgnoreCase;
+        Grepper? returned = null;
+        try {
+            returned = new Grepper(Pattern, options);
+        } catch(ArgumentException e) {
+            Console.Error.WriteLine($"\x1b[1;91mfatal:\x1b[m cannot compile \"{Pattern}\": {e.Message}");
+            Environment.Exit(2);
+        }
+
+        return returned;
     }
 }
 
@@ -188,19 +221,8 @@ class Program {
         // else, take all the files and get the stream for them
         // If the list of streams exceed 1, configure the matcher to print an associated filename
 
-
-        if(args.Length == 0) {
-            Console.Error.WriteLine("\x1b[1;91mfatal:\x1b[m no argument for regex provided!");
-            Environment.Exit(69);
-        }
-
-        Grepper? grepper = null;
-        try {
-            grepper = new Grepper(args[0]);
-        } catch(ArgumentException e) { // TODO: Experiment with custom exception handling here.
-            Console.Error.WriteLine($"\x1b[1;91mfatal: \x1b[m cannot compile \"{args[0]}\": {e.Message}");
-            Environment.Exit(67);
-        }
+        Args parsed = new(args);
+        Grepper grepper = parsed.MakeGrepper();
 
         GrepFromFilenames(grepper, args[1..]);
     }
