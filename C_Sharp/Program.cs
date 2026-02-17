@@ -41,6 +41,34 @@ class NoHighlight : IPrefixHighlight {
     }
 }
 
+// Composition is a more sane tool for me to use here. But I want to practice inheritance, so here I
+// am.
+// Update: Adding overloaded versions of all the constructors I use is annoying.
+struct TaggedStreamReader {
+    public readonly string? Prefix {get;}
+    public readonly string? Tag {get;}
+    public IO.StreamReader Reader;
+
+    // dsfghbnbnsdkgjhsdf there has to be a way to reduce boilerplate
+    public TaggedStreamReader(string filename, string? prefix, string? tag) {
+        Prefix = prefix;
+        Tag = tag;
+        Reader = new IO.StreamReader(filename);
+    }
+
+    public TaggedStreamReader(IO.Stream stream, string? prefix, string? tag) {
+        Prefix = prefix;
+        Tag = tag;
+        Reader = new IO.StreamReader(stream);
+    }
+
+    public TaggedStreamReader(IO.StreamReader reader, string? prefix, string? tag) {
+        Prefix = prefix;
+        Tag = tag;
+        Reader = reader;
+    }
+}
+
 class Grepper {
     readonly RE.Regex regex;
     private IPrefixHighlight prefixHighlighter;
@@ -116,30 +144,8 @@ class Grepper {
         return true;
     }
 
-    public bool GrepOne(IO.StreamReader stream) {
-        return Grep(stream, null, null);
-    }
-
-    public bool GrepOne(IO.StreamReader stream, string? resourceName) {
-        return Grep(stream, resourceName, null);
-    }
-
-    public int GrepMany(Coll.IEnumerable<(IO.StreamReader, string?)> streams) {
-        int failed = 0;
-
-        // TODO: Look into if using closures in the way I am right here has any negative aspects to
-        // performance within C#.
-        foreach((IO.StreamReader stream, string? name) in streams) {
-            if(!Grep(stream, name, name)) {
-                failed++;
-            }
-        }
-
-        return failed;
-    }
-
-    public int GrepMany(Coll.IEnumerable<IO.StreamReader> streams) {
-        return GrepMany(streams.Select(stream => (stream, (string?)"<unknown>")));
+    public bool Grep(TaggedStreamReader reader) {
+        return Grep(reader.Reader, reader.Tag, reader.Prefix);
     }
 }
 
@@ -175,46 +181,48 @@ struct Args {
 
         return returned;
     }
+
+    public Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
+        IO.StreamReader? GimmeReader(string file) {
+            try {
+                return new(file);
+            } catch(Exception e) {
+                Console.Error.WriteLine($"warn: failed to open \"{file}\": {e.Message}");
+                return null;
+            }
+        }
+
+        Coll.IEnumerable<TaggedStreamReader> GimmeStdin() {
+            var stdin = Console.OpenStandardInput();
+            yield return new TaggedStreamReader(stdin, null, "stdin");
+            stdin.Dispose();
+        }
+
+        Coll.IEnumerable<TaggedStreamReader> GimmeFile(string filename) {
+            if(GimmeReader(filename) is IO.StreamReader reader) {
+                yield return new TaggedStreamReader(reader, null, filename);
+                reader.Dispose();
+            }
+        }
+
+        Coll.IEnumerable<TaggedStreamReader> GimmeFiles(string[] files) {
+            foreach(string file in files) {
+                if(GimmeReader(file) is IO.StreamReader reader) {
+                    yield return new TaggedStreamReader(reader, file, file);
+                    reader.Dispose();
+                }
+            }
+        }
+
+        return Resources.Length switch {
+            0 => GimmeStdin(),
+            1 => GimmeFile(Resources[0]),
+            _ => GimmeFiles(Resources),
+        };
+    }
 }
 
 class Program {
-    private static Coll.IEnumerable<(IO.StreamReader, string?)> GimmeFileStreams(string[] files) {
-        foreach(string file in files) {
-            IO.StreamReader? stream = null; // This is sussy wussy :3
-            try {
-                stream = new(file);
-            } catch(Exception e) {
-                Console.Error.WriteLine($"warn: failed to open \"{file}\": {e.Message}");
-                continue;
-            }
-
-            yield return (stream!, file);
-            stream.Dispose(); // This language has RAII, yet I still need to call this... yuck.
-        }
-    }
-
-    private static int GrepFromFilenames(Grepper grepper, string[] files) {
-        switch(files.Length) {
-            case 0: {
-                IO.StreamReader reader = new(Console.OpenStandardInput());
-                grepper.GrepOne(reader, "stdin");
-                reader.Dispose();
-            }
-                break;
-            case 1: {
-                IO.StreamReader reader = new(files[0]);
-                grepper.GrepOne(reader, files[0]);
-                reader.Dispose();
-            }
-                break;
-            default:
-                grepper.GrepMany(GimmeFileStreams(files));
-                break;
-        }
-
-        return 0;
-    }
-
     static void Main(string[] args) {
         // parse command line arguments to get a list of files
         // if the list is empty, read from the stdin stream
@@ -224,6 +232,10 @@ class Program {
         Args parsed = new(args);
         Grepper grepper = parsed.MakeGrepper();
 
-        GrepFromFilenames(grepper, args[1..]);
+        // GrepFromFilenames(grepper, args[1..]);
+
+        foreach(var stream in parsed.GimmeStreams()) {
+            grepper.Grep(stream);
+        }
     }
 }
