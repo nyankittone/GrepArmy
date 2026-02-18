@@ -3,7 +3,7 @@
 // of regex I want, and have support for some basic flags (exact string match, -i, --help, -v, -o,
 // -R)
 
-// TODO: Implement -i, --help, -v, -o, -R
+// TODO: Implement --help, -v, -o, -R
 
 using System;
 using IO = System.IO;
@@ -74,21 +74,23 @@ class Grepper {
     private IPrefixHighlight prefixHighlighter;
     private Txt.StringBuilder lineBuffer;
     private Action<string, RE.MatchCollection, Txt.StringBuilder> matchHighlighter;
+    private bool InvertMatch;
 
-    public Grepper(string pattern, RE.RegexOptions options) {
+    public Grepper(string pattern, RE.RegexOptions options, bool invert) {
         regex = new RE.Regex(pattern, options);
         lineBuffer = new Txt.StringBuilder(512);
 
         if(Console.IsOutputRedirected) {
             prefixHighlighter = new NoHighlight();
             matchHighlighter = NoFormatMatches;
-            return;
+        } else {
+            prefixHighlighter = new HighlightCycle (
+                ["\x1b[33m", "\x1b[32m", "\x1b[36m", "\x1b[34m", "\x1b[35m"]
+            );
+            matchHighlighter = invert ? NoFormatMatches : FormatMatches;
         }
 
-        prefixHighlighter = new HighlightCycle (
-            ["\x1b[33m", "\x1b[32m", "\x1b[36m", "\x1b[34m", "\x1b[35m"]
-        );
-        matchHighlighter = FormatMatches;
+        InvertMatch = invert;
     }
 
     private void NoFormatMatches(string line, RE.MatchCollection _, Txt.StringBuilder output) {
@@ -119,7 +121,7 @@ class Grepper {
             string? line = null;
             while((line = stream.ReadLine()) != null) {
                 RE.MatchCollection matches = regex.Matches(line);
-                if(matches.Count > 0) {
+                if((matches.Count > 0) != InvertMatch) {
                     lineBuffer.Clear();
                     lineBuffer.Append(initPrefix == null ? // TODO: Make this more effifient or
                                                            // smthn
@@ -175,21 +177,24 @@ struct Args {
                 break;
             }
 
-            if(shortOptionCheck.IsMatch(arg)) {
+            if(longOptionCheck.IsMatch(arg)) {
+                if(arg[2..] == "help") {
+                    Help = true;
+                } else {
+                    throw new NotImplementedException("Handle invalid long option");
+                }
+            } else if(shortOptionCheck.IsMatch(arg)) {
                 foreach(char option in arg[1..]) {
                     switch(option) {
                         case 'i':
                             CaseSensitive = false;
                             break;
+                        case 'v':
+                            Invert = true;
+                            break;
                         default:
                             throw new NotImplementedException("handle invalid short option");
                     }
-                }
-            } else if(longOptionCheck.IsMatch(arg)) {
-                if(arg[2..] == "help") {
-                    Help = true;
-                } else {
-                    throw new NotImplementedException("Handle invalid long option");
                 }
             } else {
                 Positional.Add(arg);
@@ -210,7 +215,7 @@ struct Args {
         RE.RegexOptions options = CaseSensitive ? RE.RegexOptions.None : RE.RegexOptions.IgnoreCase;
         Grepper? returned = null;
         try {
-            returned = new Grepper(Pattern, options);
+            returned = new Grepper(Pattern, options, Invert);
         } catch(ArgumentException e) {
             Console.Error.WriteLine($"\x1b[1;91mfatal:\x1b[m cannot compile \"{Pattern}\": {e.Message}");
             Environment.Exit(2);
