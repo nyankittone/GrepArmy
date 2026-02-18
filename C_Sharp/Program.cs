@@ -331,7 +331,8 @@ struct Args {
             stdin.Dispose();
         }
 
-        return Resources.Length switch {
+        // TODO: There's 100% a better way to pattern-match this. I just forgot it.
+        return Recursive ? FileIters.GimmeFilesRec(Resources, (_) => true) : Resources.Length switch {
             0 => GimmeStdin(),
             1 => FileIters.GimmeTaggedFile(Resources[0]),
             _ => FileIters.GimmeFiles(Resources),
