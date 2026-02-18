@@ -155,13 +155,50 @@ struct Args {
     public bool Invert {get; } = false;
     public bool OnlyMatches {get; } = true;
     public bool Recursive {get; } = false;
+
     public string? Pattern {get; } = null;
-    public string[]? Resources {get ;} = null;
+    public string[] Resources {get; }
 
     public Args(string[] args) {
+        Coll.List<string> Positional = new(args.Length);
+        RE.Regex shortOptionCheck = new("^-.+$");
+        RE.Regex longOptionCheck = new("^--.+$");
+
+        // go through args to find options
+        for(int i = 0; i < args.Length; i++) {
+            string arg = args[i];
+            // check for option, then check for short or long, and do appropriate actions based on
+            // that
+
+            if(arg == "--") {
+                Positional.AddRange(args[(i + 1)..]);
+                break;
+            }
+
+            if(shortOptionCheck.IsMatch(arg)) {
+                foreach(char option in arg[1..]) {
+                    switch(option) {
+                        case 'i':
+                            CaseSensitive = false;
+                            break;
+                        default:
+                            throw new NotImplementedException("handle invalid short option");
+                    }
+                }
+            } else if(longOptionCheck.IsMatch(arg)) {
+                if(arg[2..] == "help") {
+                    Help = true;
+                } else {
+                    throw new NotImplementedException("Handle invalid long option");
+                }
+            } else {
+                Positional.Add(arg);
+            }
+        }
+
         try {
-            Pattern = args[0];
-            Resources = args[1..];
+            Pattern = Positional[0];
+            Resources = Positional[1..].ToArray();
         } catch(IndexOutOfRangeException) {
             Console.Error.WriteLine("\x1b[1;91mfatal:\x1b[m no arguments provided!");
             Environment.Exit(1);
@@ -187,7 +224,7 @@ struct Args {
             try {
                 return new(file);
             } catch(Exception e) {
-                Console.Error.WriteLine($"warn: failed to open \"{file}\": {e.Message}");
+                Console.Error.WriteLine($"\x1b[1;93mwarning:\x1b[m failed to open \"{file}\": {e.Message}");
                 return null;
             }
         }
