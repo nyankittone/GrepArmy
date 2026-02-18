@@ -1,4 +1,4 @@
-﻿// TODO: Implement --help, -o, -R
+﻿// TODO: Implement --help, -R, -r
 
 using System;
 using IO = System.IO;
@@ -178,6 +178,74 @@ class Grepper {
     }
 }
 
+static class FileIters {
+    private static IO.StreamReader? GimmeFile(string file) {
+        try {
+            return new(file);
+        } catch(Exception e) {
+            Console.Error.WriteLine($"\x1b[1;93mwarning:\x1b[m failed to open \"{file}\": {e.Message}");
+            return null;
+        }
+    }
+
+    public static Coll.IEnumerable<TaggedStreamReader> GimmeTaggedFile(string filename) {
+        if(GimmeFile(filename) is IO.StreamReader stream) {
+            yield return new TaggedStreamReader(stream, null, filename);
+            stream.Dispose();
+        }
+    }
+
+    public static Coll.IEnumerable<TaggedStreamReader> GimmeFiles(string[] files) {
+        foreach(string file in files) {
+            if(GimmeFile(file) is IO.StreamReader stream) {
+                yield return new TaggedStreamReader(stream, file, file);
+                stream.Dispose();
+            }
+        }
+    }
+
+    private static Coll.IEnumerable<TaggedStreamReader> GimmeDir(string dir, Func<IO.DirectoryInfo, bool> shouldOpen) {
+        // get files and return a stream of them
+        // try {
+            foreach(TaggedStreamReader stream in GimmeFiles(IO.Directory.GetFiles(dir))) {
+                yield return stream;
+            }
+
+            // get directories, check if we can travel into them, and if yes, call this function again
+            foreach(string subDir in IO.Directory.GetDirectories(dir)) {
+                if(shouldOpen(new IO.DirectoryInfo(subDir))) {
+                    foreach(TaggedStreamReader stream in GimmeDir(subDir, shouldOpen)) {
+                        yield return stream;
+                    }
+                }
+            }
+        // } catch(IO.FileNotFoundException e) {
+        //     Console.Error.WriteLine($"\x1b[1;93mwarn:\x1b[m issue reading from {dir}: {e.Message}");
+        // }
+    }
+
+    public static Coll.IEnumerable<TaggedStreamReader> GimmeFilesRec (
+        string[] resources, Func<IO.DirectoryInfo, bool> shouldOpen
+    ) {
+        if(resources.Length == 0) {
+            foreach(TaggedStreamReader stream in GimmeFilesRec(new string[]{"."}, shouldOpen)) {
+                yield return stream;
+            }
+        }
+
+        foreach(string path in resources) {
+            if(IO.Directory.Exists(path)) {
+                foreach(TaggedStreamReader stream in GimmeDir(path, shouldOpen)) {
+                    yield return stream;
+                }
+            } else if(GimmeFile(path) is IO.StreamReader stream) {
+                yield return new TaggedStreamReader(stream, path, path);
+                stream.Dispose();
+            }
+        }
+    }
+}
+
 struct Args {
     public bool Help {get; } = false;
     public bool CaseSensitive {get; } = true;
@@ -222,6 +290,9 @@ struct Args {
                         case 'o':
                             OnlyMatches = true;
                             break;
+                        case 'R':
+                            Recursive = true;
+                            break;
                         default:
                             throw new NotImplementedException("handle invalid short option");
                     }
@@ -254,41 +325,16 @@ struct Args {
     }
 
     public Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
-        IO.StreamReader? GimmeReader(string file) {
-            try {
-                return new(file);
-            } catch(Exception e) {
-                Console.Error.WriteLine($"\x1b[1;93mwarning:\x1b[m failed to open \"{file}\": {e.Message}");
-                return null;
-            }
-        }
-
         Coll.IEnumerable<TaggedStreamReader> GimmeStdin() {
             var stdin = Console.OpenStandardInput();
             yield return new TaggedStreamReader(stdin, null, "stdin");
             stdin.Dispose();
         }
 
-        Coll.IEnumerable<TaggedStreamReader> GimmeFile(string filename) {
-            if(GimmeReader(filename) is IO.StreamReader reader) {
-                yield return new TaggedStreamReader(reader, null, filename);
-                reader.Dispose();
-            }
-        }
-
-        Coll.IEnumerable<TaggedStreamReader> GimmeFiles(string[] files) {
-            foreach(string file in files) {
-                if(GimmeReader(file) is IO.StreamReader reader) {
-                    yield return new TaggedStreamReader(reader, file, file);
-                    reader.Dispose();
-                }
-            }
-        }
-
         return Resources.Length switch {
             0 => GimmeStdin(),
-            1 => GimmeFile(Resources[0]),
-            _ => GimmeFiles(Resources),
+            1 => FileIters.GimmeTaggedFile(Resources[0]),
+            _ => FileIters.GimmeFiles(Resources),
         };
     }
 }
