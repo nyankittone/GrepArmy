@@ -1,5 +1,4 @@
 ﻿// TODO: Clean up some aspects of the code (using statements)
-// TODO: Fix behavior of recursive options when printing the filename
 // TODO: Add --help
 // TODO: Determine if it's fine that we grep through binary files. Also investigate why some files
 // in this repo don't display newlines the way they should - could it be fixed by checking what
@@ -82,6 +81,7 @@ class Grepper {
     private Txt.StringBuilder lineBuffer;
     private bool InvertMatch;
     private Action<string?, string, RE.MatchCollection> onMatch;
+    public bool EverMatched {get; private set;} = false;
 
     public Grepper(string pattern, RE.RegexOptions options, bool invert, bool onlyMatches) {
         regex = new RE.Regex(pattern, options);
@@ -166,6 +166,7 @@ class Grepper {
             while((line = stream.ReadLine()) != null) {
                 RE.MatchCollection matches = regex.Matches(line);
                 if((matches.Count > 0) != InvertMatch) {
+                    EverMatched = true;
                     prefix = GetPrefix(prefix, initPrefix);
                     onMatch(prefix, line, matches);
                 }
@@ -246,7 +247,11 @@ static class FileIters {
             }
         }
 
-        foreach(string path in resources) {
+        if(resources.Length == 1 && IO.File.Exists(resources[0])) {
+            foreach(TaggedStreamReader stream in GimmeTaggedFile(resources[0])) {
+                yield return stream;
+            }
+        } else foreach(string path in resources) {
             if(IO.Directory.Exists(path)) {
                 foreach(TaggedStreamReader stream in GimmeDir(path, shouldOpen)) {
                     yield return stream;
@@ -374,5 +379,7 @@ class Program {
         foreach(var stream in parsed.GimmeStreams()) {
             grepper.Grep(stream);
         }
+
+        Environment.Exit(grepper.EverMatched ? 0 : 1);
     }
 }
