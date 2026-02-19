@@ -1,4 +1,9 @@
-﻿// TODO: Implement --help, -R, -r
+﻿// TODO: Clean up some aspects of the code (use enums where appropriate, using statements)
+// TODO: Fix behavior of recursive options when printing the filename
+// TODO: Add --help and -r
+// TODO: Determine if it's fine that we grep through binary files. Also investigate why some files
+// in this repo don't display newlines the way they should - could it be fixed by checking what
+// encoding a file uses? UwU
 
 using System;
 using IO = System.IO;
@@ -331,7 +336,7 @@ struct Args {
             stdin.Dispose();
         }
 
-        // TODO: There's 100% a better way to pattern-match this. I just forgot it.
+        // TODO: There's 100% a better way to pattern-match this. I just forgot it lmao
         return Recursive ? FileIters.GimmeFilesRec(Resources, (_) => true) : Resources.Length switch {
             0 => GimmeStdin(),
             1 => FileIters.GimmeTaggedFile(Resources[0]),
