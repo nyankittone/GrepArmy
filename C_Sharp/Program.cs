@@ -214,11 +214,14 @@ static class FileIters {
         }
     }
 
-    private static Coll.IEnumerable<TaggedStreamReader> GimmeDir(string dir, Func<IO.DirectoryInfo, bool> shouldOpen) {
+    private static Coll.IEnumerable<TaggedStreamReader> GimmeDir(string dir, Func<IO.FileSystemInfo, bool> shouldOpen) {
         // get files and return a stream of them
         // try {
-            foreach(TaggedStreamReader stream in GimmeFiles(IO.Directory.GetFiles(dir))) {
-                yield return stream;
+            foreach(string file in IO.Directory.GetFiles(dir)) {
+                if(shouldOpen(new IO.FileInfo(file)) && GimmeFile(file) is IO.StreamReader stream) {
+                    yield return new TaggedStreamReader(stream, file, file);
+                    stream.Dispose();
+                }
             }
 
             // get directories, check if we can travel into them, and if yes, call this function again
@@ -235,7 +238,7 @@ static class FileIters {
     }
 
     public static Coll.IEnumerable<TaggedStreamReader> GimmeFilesRec (
-        string[] resources, Func<IO.DirectoryInfo, bool> shouldOpen
+        string[] resources, Func<IO.FileSystemInfo, bool> shouldOpen
     ) {
         if(resources.Length == 0) {
             foreach(TaggedStreamReader stream in GimmeFilesRec(new string[]{"."}, shouldOpen)) {
