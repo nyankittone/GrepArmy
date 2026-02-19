@@ -1,9 +1,11 @@
-﻿// TODO: Clean up some aspects of the code (use enums where appropriate, using statements)
+﻿// TODO: Clean up some aspects of the code (using statements)
 // TODO: Fix behavior of recursive options when printing the filename
-// TODO: Add --help and -r
+// TODO: Add --help
 // TODO: Determine if it's fine that we grep through binary files. Also investigate why some files
 // in this repo don't display newlines the way they should - could it be fixed by checking what
 // encoding a file uses? UwU
+// TODO: Fix that weird out of range bug when missing the first pattern
+// TODO: Make the program return an exit of 1 when failing to match any line anywhere
 
 using System;
 using IO = System.IO;
@@ -67,6 +69,11 @@ struct TaggedStreamReader {
         Tag = tag;
         Reader = reader;
     }
+}
+
+enum SimpleResult {
+    Ok,
+    Error,
 }
 
 class Grepper {
@@ -151,9 +158,7 @@ class Grepper {
             $"{prefixHighlighter.Highlight(init)}:"!
             : old!;
 
-    // TODO: Don't use bool here, use an enum with a more descriptive name
-    // TODO: Pass in logic for how to handle printing the main matched line.
-    private bool Grep(IO.StreamReader stream, string? resourceName, string? initPrefix) {
+    private SimpleResult Grep(IO.StreamReader stream, string? resourceName, string? initPrefix) {
         string? prefix = null;
 
         try {
@@ -172,13 +177,13 @@ class Grepper {
                 e
             );
 
-            return false;
+            return SimpleResult.Error;
         }
 
-        return true;
+        return SimpleResult.Ok;
     }
 
-    public bool Grep(TaggedStreamReader reader) {
+    public SimpleResult Grep(TaggedStreamReader reader) {
         return Grep(reader.Reader, reader.Tag, reader.Prefix);
     }
 }
@@ -251,12 +256,18 @@ static class FileIters {
     }
 }
 
+enum RecurseOption {
+    DoNotRecurse,
+    RecurseNoSymlink,
+    RecurseAlways,
+}
+
 struct Args {
     public bool Help {get; } = false;
     public bool CaseSensitive {get; } = true;
     public bool Invert {get; } = false;
     public bool OnlyMatches {get; } = false;
-    public bool Recursive {get; } = false;
+    public RecurseOption Recursive {get; } = RecurseOption.DoNotRecurse;
 
     public string? Pattern {get; } = null;
     public string[] Resources {get; }
@@ -295,8 +306,11 @@ struct Args {
                         case 'o':
                             OnlyMatches = true;
                             break;
+                        case 'r':
+                            Recursive = RecurseOption.RecurseNoSymlink;
+                            break;
                         case 'R':
-                            Recursive = true;
+                            Recursive = RecurseOption.RecurseAlways;
                             break;
                         default:
                             throw new NotImplementedException("handle invalid short option");
@@ -337,10 +351,14 @@ struct Args {
         }
 
         // TODO: There's 100% a better way to pattern-match this. I just forgot it lmao
-        return Recursive ? FileIters.GimmeFilesRec(Resources, (_) => true) : Resources.Length switch {
-            0 => GimmeStdin(),
-            1 => FileIters.GimmeTaggedFile(Resources[0]),
-            _ => FileIters.GimmeFiles(Resources),
+        return (Recursive, Resources.Length) switch {
+            (RecurseOption.RecurseAlways, _) => FileIters.GimmeFilesRec(Resources, (_) => true),
+            (RecurseOption.RecurseNoSymlink, _) => FileIters.GimmeFilesRec(Resources, (info) => {
+                return info.ResolveLinkTarget(false) is null;
+            }),
+            (RecurseOption.DoNotRecurse, 0) => GimmeStdin(),
+            (RecurseOption.DoNotRecurse, 1) => FileIters.GimmeTaggedFile(Resources[0]),
+            (RecurseOption.DoNotRecurse, _) => FileIters.GimmeFiles(Resources),
         };
     }
 }
