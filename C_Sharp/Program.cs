@@ -270,7 +270,7 @@ static class FileIters {
 // fundamental interfaces in C#, just like I know the fundamental traits in Rust.
 // Shoutout to inheritance, fr fr. Evil yet alluring, just like me >:3c
 abstract class Streamer {
-    public bool HadIOError {get; private set;} = false;
+    public object HadIOError {get; protected set;} = false;
     public abstract Coll.IEnumerable<TaggedStreamReader> GimmeStreams();
 }
 
@@ -282,7 +282,7 @@ class StdinStreamer : Streamer {
             stdin.Dispose();
         } catch(IO.IOException e) {
             Console.Error.WriteLine($"\x1b[1;93mwarn:\x1b[m cannot open stdin: {e.Message}");
-            HadIOError = true;
+            this.HadIOError = (object)true;
         }
     }
 }
