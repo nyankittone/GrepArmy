@@ -4,7 +4,7 @@
 // in this repo don't display newlines the way they should - could it be fixed by checking what
 // encoding a file uses? UwU
 // TODO: Fix that weird out of range bug when missing the first pattern
-// TODO: Make the program return an exit of 1 when failing to match any line anywhere
+// TODO: Exit with 2 if an I/O error happened at any point
 
 using System;
 using IO = System.IO;
@@ -264,6 +264,60 @@ static class FileIters {
     }
 }
 
+// I'm about to write a fuck ton of boilerplate just to represent some simple concept, aren't I?
+// When implementing traits on a type in Rust, I can handle this, but idk, something like this feels
+// like it's a lot for what I'm trying to do... perhaps after doing this, I should learn some of the
+// fundamental interfaces in C#, just like I know the fundamental traits in Rust.
+// Shoutout to inheritance, fr fr. Evil yet alluring, just like me >:3c
+abstract class Streamer {
+    public bool HadIOError {get; private set;} = false;
+    public abstract Coll.IEnumerable<TaggedStreamReader> GimmeStreams();
+}
+
+class StdinStreamer : Streamer {
+    public override Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
+        var stdin = Console.OpenStandardInput();
+        yield return new TaggedStreamReader(stdin, null, "stdin");
+        stdin.Dispose();
+    }
+}
+
+class FileStreamer : Streamer {
+    private string filename;
+    public FileStreamer(string filename) {
+        this.filename = filename;
+    }
+
+    public override Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
+        return FileIters.GimmeTaggedFile(filename);
+    }
+}
+
+class FilesStreamer : Streamer {
+    private string[] files;
+    public FilesStreamer(string[] files) {
+        this.files = files;
+    }
+
+    public override Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
+        return FileIters.GimmeFiles(files);
+    }
+}
+
+class RecFilesStreamer : Streamer {
+    private string[] resources;
+    private Func<IO.FileSystemInfo, bool> shouldOpen;
+
+    public RecFilesStreamer(string[] resources, Func<IO.FileSystemInfo, bool> shouldOpen) {
+        this.resources = resources;
+        this.shouldOpen = shouldOpen;
+    }
+
+    public override Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
+        return FileIters.GimmeFilesRec(resources, shouldOpen);
+    }
+}
+
 enum RecurseOption {
     DoNotRecurse,
     RecurseNoSymlink,
@@ -334,7 +388,7 @@ struct Args {
             Resources = Positional[1..].ToArray();
         } catch(IndexOutOfRangeException) {
             Console.Error.WriteLine("\x1b[1;91mfatal:\x1b[m no arguments provided!");
-            Environment.Exit(1);
+            Environment.Exit(3);
         }
     }
 
@@ -351,22 +405,16 @@ struct Args {
         return returned;
     }
 
-    public Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
-        Coll.IEnumerable<TaggedStreamReader> GimmeStdin() {
-            var stdin = Console.OpenStandardInput();
-            yield return new TaggedStreamReader(stdin, null, "stdin");
-            stdin.Dispose();
-        }
-
+    public Streamer MakeStreamer() {
         // TODO: There's 100% a better way to pattern-match this. I just forgot it lmao
         return (Recursive, Resources.Length) switch {
-            (RecurseOption.RecurseAlways, _) => FileIters.GimmeFilesRec(Resources, (_) => true),
-            (RecurseOption.RecurseNoSymlink, _) => FileIters.GimmeFilesRec(Resources, (info) => {
+            (RecurseOption.RecurseAlways, _) => new RecFilesStreamer(Resources, (_) => true),
+            (RecurseOption.RecurseNoSymlink, _) => new RecFilesStreamer(Resources, (info) => {
                 return info.ResolveLinkTarget(false) is null;
             }),
-            (RecurseOption.DoNotRecurse, 0) => GimmeStdin(),
-            (RecurseOption.DoNotRecurse, 1) => FileIters.GimmeTaggedFile(Resources[0]),
-            (RecurseOption.DoNotRecurse, _) => FileIters.GimmeFiles(Resources),
+            (RecurseOption.DoNotRecurse, 0) => new StdinStreamer(),
+            (RecurseOption.DoNotRecurse, 1) => new FileStreamer(Resources[0]),
+            (RecurseOption.DoNotRecurse, _) => new FilesStreamer(Resources),
         };
     }
 }
@@ -375,11 +423,13 @@ class Program {
     static void Main(string[] args) {
         Args parsed = new(args);
         Grepper grepper = parsed.MakeGrepper();
+        Streamer streamer = parsed.MakeStreamer();
 
-        foreach(var stream in parsed.GimmeStreams()) {
+        foreach(var stream in streamer.GimmeStreams()) {
             grepper.Grep(stream);
         }
 
+        Console.Error.WriteLine(streamer.HadIOError ? "Errors!" : "no errors :3");
         Environment.Exit(grepper.EverMatched ? 0 : 1);
     }
 }
