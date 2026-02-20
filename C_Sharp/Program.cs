@@ -199,14 +199,14 @@ static class FileIters {
         }
     }
 
-    public static Coll.IEnumerable<TaggedStreamReader> GimmeTaggedFile(string filename) {
+    public static Coll.IEnumerable<TaggedStreamReader> GimmeTaggedFile(string filename, ref bool HadIOError) {
         if(GimmeFile(filename) is IO.StreamReader stream) {
             yield return new TaggedStreamReader(stream, null, filename);
             stream.Dispose();
         }
     }
 
-    public static Coll.IEnumerable<TaggedStreamReader> GimmeFiles(string[] files) {
+    public static Coll.IEnumerable<TaggedStreamReader> GimmeFiles(string[] files, ref bool HadIOError) {
         foreach(string file in files) {
             if(GimmeFile(file) is IO.StreamReader stream) {
                 yield return new TaggedStreamReader(stream, file, file);
@@ -215,7 +215,7 @@ static class FileIters {
         }
     }
 
-    private static Coll.IEnumerable<TaggedStreamReader> GimmeDir(string dir, Func<IO.FileSystemInfo, bool> shouldOpen) {
+    private static Coll.IEnumerable<TaggedStreamReader> GimmeDir(string dir, Func<IO.FileSystemInfo, bool> shouldOpen, ref bool HadIOError) {
         // get files and return a stream of them
         // try {
             foreach(string file in IO.Directory.GetFiles(dir)) {
@@ -239,7 +239,7 @@ static class FileIters {
     }
 
     public static Coll.IEnumerable<TaggedStreamReader> GimmeFilesRec (
-        string[] resources, Func<IO.FileSystemInfo, bool> shouldOpen
+        string[] resources, Func<IO.FileSystemInfo, bool> shouldOpen, ref bool HadIOError
     ) {
         if(resources.Length == 0) {
             foreach(TaggedStreamReader stream in GimmeFilesRec(new string[]{"."}, shouldOpen)) {
@@ -276,9 +276,14 @@ abstract class Streamer {
 
 class StdinStreamer : Streamer {
     public override Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
-        var stdin = Console.OpenStandardInput();
-        yield return new TaggedStreamReader(stdin, null, "stdin");
-        stdin.Dispose();
+        try {
+            var stdin = Console.OpenStandardInput();
+            yield return new TaggedStreamReader(stdin, null, "stdin");
+            stdin.Dispose();
+        } catch(IO.IOException e) {
+            Console.Error.WriteLine($"\x1b[1;93mwarn:\x1b[m cannot open stdin: {e.Message}");
+            HadIOError = true;
+        }
     }
 }
 
