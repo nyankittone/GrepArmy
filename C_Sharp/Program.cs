@@ -1,8 +1,4 @@
 ﻿// TODO: Clean up some aspects of the code (using statements)
-// TODO: Suppress colored output of --help when stdout is redirected
-// TODO: Determine if it's fine that we grep through binary files. Also investigate why some files
-// in this repo don't display newlines the way they should - could it be fixed by checking what
-// encoding a file uses? UwU
 
 using System;
 using IO = System.IO;
@@ -467,41 +463,57 @@ struct Args {
             Resources = null;
         }
     }
-    
-    // TODO: Do not hardcode ANSI escape sequences in here; make the help text have coloring
-    // stripped out if stdout is redirected.
+
     private void PrintHelp() {
+        (
+            string Reset,
+            string Main,
+            string Opt,
+            string Flag,
+            string Req,
+            string Pos,
+            string StopFlag
+        ) hl = Console.IsOutputRedirected ? ("", "", "", "", "", "", "") : (
+            "\x1b[m",
+            "\x1b[0;1m",
+            "\x1b[0;1m",
+            "\x1b[1;96m",
+            "\x1b[1;91m",
+            "\x1b[1;93m",
+            "\x1b[1;90m"
+        );
+
         Console.WriteLine(
-            "\x1b[1musage:\x1b[m grep \x1b[1m[\x1b[96m-iorRv\x1b[0;1m]\x1b[m " + 
-            "\x1b[1m[\x1b[96m--help\x1b[0;1m]\x1b[m " + 
-            "\x1b[1m[\x1b[90m--\x1b[0;1m]\x1b[m " + 
-            "\x1b[1;91m<\x1b[93mpattern\x1b[91m>\x1b[m " +
-            "\x1b[1m[\x1b[93m(file or directory)\x1b[m...\x1b[1m]\x1b[m\n\n" +
-            "This is a clone of the grep utility that is part of POSIX-like operating systems.\n" +
-            "It scans though files and/or directories of files and matches individual lines in\n" +
-            "each file against a regex pattern. On a match, the line in question is printed to\n" +
-            "the standard output.\n" +
-            "This version of grep implements a subset of the options expected in both the POSIX\n" +
-            "spec and in GNU grep. This was written to test if I can write a decent grep clone\n" +
-            "in C#, using the built-in regex parsing in .NET.\n\n" +
-            "\x1b[1mPositionals:\x1b[m\n" +
-            "  \x1b[1;93mpattern\x1b[m              regex pattern to match lines against.\n" +
-            "  \x1b[1;93m(file or directory)\x1b[m  A path to either a file or directory on the file system.\n" +
-            "                       Directories will only be opened if either -r or -R are\n" +
-            "                       specified. If the parameter is \"-\", standard input is\n" +
-            "                       opened instead of a file; use \"./-\" to refer to a file\n" +
-            "                       named \"-\".\n\n" +
-            "\x1b[1mOptions:\x1b[m\n" +
-            "  \x1b[1;96m-i\x1b[m      Perform case-insensitive matching.\n" +
-            "  \x1b[1;96m-o\x1b[m      For each line match, print each substring that matchesd the pattern\n" +
-            "          line-by-line.\n" +
-            "  \x1b[1;96m-r\x1b[m      Recursively search directories passed for pattern matches in their\n" +
-            "          files, but don't open files or directories that are symlinks unless they\n" +
-            "          are specified on the command line.\n" +
-            "  \x1b[1;96m-R\x1b[m      Like -r, except it doesn't care about symlinks.\n" +
-            "  \x1b[1;96m-v\x1b[m      Invert matches; print the lines that don't match against the pattern,\n" +
-            "          and hide lines that do match.\n" +
-            "  \x1b[1;96m--help\x1b[m  Print this help text and exit."
+            $"{hl.Main}usage:{hl.Reset} grep {hl.Opt}[{hl.Flag}-iorRv{hl.Opt}]{hl.Reset} " + 
+            $"{hl.Opt}[{hl.Flag}--help{hl.Opt}]{hl.Reset} " + 
+            $"{hl.Opt}[{hl.StopFlag}--{hl.Opt}]{hl.Reset} " + 
+            $"{hl.Req}<{hl.Pos}pattern{hl.Req}>{hl.Reset} " +
+            $"{hl.Opt}[{hl.Pos}(file or directory){hl.Reset}...{hl.Opt}]{hl.Reset}\n\n" +
+            $"This is a clone of the grep utility that is part of POSIX-like operating systems.\n" +
+            $"It scans though files and/or directories of files and matches individual lines in\n" +
+            $"each file against a regex pattern. On a match, the line in question is printed to\n" +
+            $"the standard output.\n" +
+            $"This version of grep implements a subset of the options expected in both the POSIX\n" +
+            $"spec and in GNU grep. This was written to test if I can write a decent grep clone\n" +
+            $"in C#, using the built-in regex parsing in .NET.\n\n" +
+            $"{hl.Main}Positionals:{hl.Reset}\n" +
+            $"  {hl.Pos}pattern{hl.Reset}              regex pattern to match lines against.\n" +
+            $"  {hl.Pos}(file or directory){hl.Reset}  A path to either a file or directory on the file system.\n" +
+            $"                       Directories will only be opened if either -r or -R are\n" +
+            $"                       specified. If the parameter is \"-\", standard input is\n" +
+            $"                       opened instead of a file; use \"./-\" to refer to a file\n" +
+            $"                       named \"-\".\n\n" +
+            $"{hl.Main}Options:{hl.Reset}\n" +
+            $"  {hl.Flag}-i{hl.Reset}      Perform case-insensitive matching.\n" +
+            $"  {hl.Flag}-o{hl.Reset}      For each line match, print each substring that matchesd the pattern\n" +
+            $"          line-by-line.\n" +
+            $"  {hl.Flag}-r{hl.Reset}      Recursively search directories passed for pattern matches in their\n" +
+            $"          files, but don't open files or directories that are symlinks unless they\n" +
+            $"          are specified on the command line.\n" +
+            $"  {hl.Flag}-R{hl.Reset}      Like -r, except it doesn't care about symlinks.\n" +
+            $"  {hl.Flag}-v{hl.Reset}      Invert matches; print the lines that don't match against the pattern,\n" +
+            $"          and hide lines that do match.\n" +
+            $"  {hl.Flag}--help{hl.Reset}  Print this help text and exit."
         );
     }
 
