@@ -430,7 +430,7 @@ struct Args {
     public RecurseOption Recursive {get; } = RecurseOption.DoNotRecurse;
 
     public string? Pattern {get; } = null;
-    public string[]? Resources {get; } = null;
+    public string[] Resources {get; }
 
     private static void ParsingError(string message) {
         Console.Error.WriteLine(
@@ -504,7 +504,7 @@ struct Args {
             }
 
             Pattern = null;
-            Resources = null;
+            Resources = new string[]{};
         }
     }
 
@@ -570,22 +570,27 @@ struct Args {
     }
 
     // Method that creates a grepper for us, given the options the Args struct holds.
-    public Grepper MakeGrepper() {
-        RE.RegexOptions options = CaseSensitive ? RE.RegexOptions.None : RE.RegexOptions.IgnoreCase;
-        Grepper? returned = null;
-        try {
-            returned = new Grepper(Pattern, options, Invert, OnlyMatches);
-        } catch(ArgumentException e) {
-            ParsingError($"cannot compile \x1b[1m\"{Pattern}\"\x1b[m: {e.Message}");
+    public Grepper? MakeGrepper() {
+        if(Pattern is string pattern) {
+            RE.RegexOptions options = CaseSensitive ? RE.RegexOptions.None : RE.RegexOptions.IgnoreCase;
+            Grepper? returned = null;
+            try {
+                returned = new Grepper(pattern, options, Invert, OnlyMatches);
+            } catch(ArgumentException e) {
+                ParsingError($"cannot compile \x1b[1m\"{Pattern}\"\x1b[m: {e.Message}");
+            }
+
+            return returned!;
         }
 
-        return returned;
+        return null;
     }
 
     // This is the method that hands back the appropriate Streamer object for the grepper to use,
     // given the command-line options this Args object holds.
     public Streamer MakeStreamer() {
         // There's 100% a better way to pattern-match this. I just forgot it lmao
+        // If an Args is holding on to a null Resources, that is a bug.
         return (Recursive, Resources.Length) switch {
             (RecurseOption.RecurseAlways, _) => new RecFilesStreamer(Resources, (_) => true),
             (RecurseOption.RecurseNoSymlink, _) => new RecFilesStreamer(Resources, (info) => {
@@ -594,6 +599,9 @@ struct Args {
             (RecurseOption.DoNotRecurse, 0) => new StdinStreamer(),
             (RecurseOption.DoNotRecurse, 1) => new FileStreamer(Resources[0]),
             (RecurseOption.DoNotRecurse, _) => new FilesStreamer(Resources),
+            _ => throw new Exception (
+                "`Recursive` field on an Args is an invalid enumeration. This should never happen."
+            ),
         };
     }
 }
@@ -602,7 +610,7 @@ class Program {
     static void Main(string[] args) {
         Args parsed = new(args);
         parsed.ExitIfHelp();
-        Grepper grepper = parsed.MakeGrepper();
+        Grepper grepper = parsed.MakeGrepper()!;
         Streamer streamer = parsed.MakeStreamer();
 
         bool errorWhileMatching = false;
