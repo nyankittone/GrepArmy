@@ -173,7 +173,7 @@ class Grepper {
             }
         } catch(Exception e) {
             Console.Error.WriteLine (
-                "\x1b[1;93mwarn:\x1b[m failed to read {0}: {1}",
+                "\x1b[1;93mwarning:\x1b[m failed to read {0}: {1}",
                 resourceName == null ? "stream" : resourceName,
                 e
             );
@@ -274,14 +274,19 @@ static class FileIters {
     }
 }
 
-// I'm about to write a fuck ton of boilerplate just to represent some simple concept, aren't I?
-// When implementing traits on a type in Rust, I can handle this, but idk, something like this feels
-// like it's a lot for what I'm trying to do... perhaps after doing this, I should learn some of the
-// fundamental interfaces in C#, just like I know the fundamental traits in Rust.
+// I'm about to write a fuck ton of boilerplate just to represent some simple concept, aren't I? 
+// When implementing traits on a type in Rust, I can handle this, but idk, something like this
+// feels like it's a lot for what I'm trying to do... perhaps after doing this, I should learn some
+// of the fundamental interfaces in C#, just like I know the fundamental traits in Rust.
 // Shoutout to inheritance, fr fr. Evil yet alluring, just like me >:3c
 abstract class Streamer {
-    public bool[] HadIOError {get; protected set;} = new bool[] {false}; // trust me bro
+    protected bool[] BoxedError = new bool[] {false};
     public abstract Coll.IEnumerable<TaggedStreamReader> GimmeStreams();
+
+    // Having an explicit getter function isn't exactly idiomatic C#, but 
+    // I didn't break encapsulation, and it works. So I don't really care 
+    // that much.                                                         
+    public bool HadIOError() => BoxedError[0];
 }
 
 class StdinStreamer : Streamer {
@@ -290,8 +295,8 @@ class StdinStreamer : Streamer {
         try {
             stdin = new(Console.OpenStandardInput());
         } catch(IO.IOException e) {
-            Console.Error.WriteLine($"\x1b[1;93mwarn:\x1b[m cannot open stdin: {e.Message}");
-            this.HadIOError[0] = true;
+            Console.Error.WriteLine($"\x1b[1;93mwarning:\x1b[m cannot open stdin: {e.Message}");
+            this.BoxedError[0] = true;
         }
 
         yield return new TaggedStreamReader(stdin!, null, "stdin");
@@ -306,7 +311,7 @@ class FileStreamer : Streamer {
     }
 
     public override Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
-        return FileIters.GimmeTaggedFile(filename, this.HadIOError);
+        return FileIters.GimmeTaggedFile(filename, this.BoxedError);
     }
 }
 
@@ -317,7 +322,7 @@ class FilesStreamer : Streamer {
     }
 
     public override Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
-        return FileIters.GimmeFiles(files, this.HadIOError);
+        return FileIters.GimmeFiles(files, this.BoxedError);
     }
 }
 
@@ -331,7 +336,7 @@ class RecFilesStreamer : Streamer {
     }
 
     public override Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
-        return FileIters.GimmeFilesRec(resources, shouldOpen, this.HadIOError);
+        return FileIters.GimmeFilesRec(resources, shouldOpen, this.BoxedError);
     }
 }
 
@@ -446,10 +451,10 @@ class Program {
             grepper.Grep(stream);
         }
 
-        Environment.Exit((streamer.HadIOError[0], grepper.EverMatched) switch {
-            (false, false) => 0,
-            (true, false) => 1,
-            (_, true) => 2,
+        Environment.Exit((streamer.HadIOError(), grepper.EverMatched) switch {
+            (false, false) => 1,
+            (false, true) => 0,
+            (true, _) => 2,
         });
     }
 }
