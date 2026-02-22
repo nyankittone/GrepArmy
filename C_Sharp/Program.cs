@@ -425,8 +425,8 @@ struct Args {
         }
     }
     
-    private void PrintHelp(IO.StreamWriter stream) {
-        stream.WriteLine(
+    private void PrintHelp() {
+        Console.WriteLine(
             "usage: grep [-iorRv] [--help] [--] <pattern> [(file or directory)...]\n\n" +
             "This is a clone of the grep utility that is part of POSIX-like operating systems.\n" +
             "It scans though files and/or directories of files and matches individual lines in\n" +
@@ -454,13 +454,11 @@ struct Args {
             "          and hide lines that do match.\n" +
             "  --help  Print this help text and exit."
         );
-
-        stream.Dispose();
     }
 
     public void ExitIfHelp() {
         if(Help) {
-            PrintHelp(new IO.StreamWriter(Console.OpenStandardOutput()));
+            PrintHelp();
             Environment.Exit(0);
         }
     }
