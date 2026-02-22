@@ -282,6 +282,10 @@ static class FileIters {
 abstract class Streamer {
     public bool[] HadIOError {get; protected set;} = new bool[] {false}; // trust me bro
     public abstract Coll.IEnumerable<TaggedStreamReader> GimmeStreams();
+
+    public bool Meow() {
+        return HadIOError[0];
+    }
 }
 
 class StdinStreamer : Streamer {
