@@ -3,7 +3,6 @@
 // TODO: Determine if it's fine that we grep through binary files. Also investigate why some files
 // in this repo don't display newlines the way they should - could it be fixed by checking what
 // encoding a file uses? UwU
-// TODO: Open stdin instead of a file if a parameter is "-"
 
 using System;
 using IO = System.IO;
@@ -188,6 +187,8 @@ class Grepper {
     }
 }
 
+// There are soooo many if statements in this class. Makes me feel like this would have to get
+// refectored if I kept working on it.
 static class FileIters {
     private static IO.StreamReader? GimmeFile(string file) {
         try {
@@ -198,9 +199,31 @@ static class FileIters {
         }
     }
 
+    private static IO.StreamReader? GimmeStdin() {
+        try {
+            return new(Console.OpenStandardInput());
+        } catch(IO.IOException e) {
+            Console.Error.WriteLine($"\x1b[1;93mwarning:\x1b[m cannot open stdin: {e.Message}");
+            return null;
+        }
+    }
+
     public static Coll.IEnumerable<TaggedStreamReader> GimmeTaggedFile(string filename, bool[] HadIOError) {
-        if(GimmeFile(filename) is IO.StreamReader stream) {
+        if(filename == "-") {
+            foreach(TaggedStreamReader stream in GimmeTaggedStdin(HadIOError)) {
+                yield return stream;
+            }
+        } else if(GimmeFile(filename) is IO.StreamReader stream) {
             yield return new TaggedStreamReader(stream, null, filename);
+            stream.Dispose();
+        } else {
+            HadIOError[0] = true;
+        }
+    }
+
+    public static Coll.IEnumerable<TaggedStreamReader> GimmeTaggedStdin(bool[] HadIOError) {
+        if(GimmeStdin() is IO.StreamReader stream) {
+            yield return new TaggedStreamReader(stream, null, "stdin");
             stream.Dispose();
         } else {
             HadIOError[0] = true;
@@ -209,7 +232,14 @@ static class FileIters {
 
     public static Coll.IEnumerable<TaggedStreamReader> GimmeFiles(string[] files, bool[] HadIOError) {
         foreach(string file in files) {
-            if(GimmeFile(file) is IO.StreamReader stream) {
+            if(file == "-") {
+                if(GimmeStdin() is IO.StreamReader stream) {
+                    yield return new TaggedStreamReader(stream, "stdin", "stdin");
+                    stream.Dispose();
+                } else {
+                    HadIOError[0] = true;
+                }
+            } else if(GimmeFile(file) is IO.StreamReader stream) {
                 yield return new TaggedStreamReader(stream, file, file);
                 stream.Dispose();
             } else {
@@ -223,7 +253,14 @@ static class FileIters {
         // try {
             foreach(string file in IO.Directory.GetFiles(dir)) {
                 if(shouldOpen(new IO.FileInfo(file))) {
-                    if(GimmeFile(file) is IO.StreamReader stream) {
+                    if(file == "-") {
+                        if(GimmeStdin() is IO.StreamReader stream) {
+                            yield return new TaggedStreamReader(stream, "stdin", "stdin");
+                            stream.Dispose();
+                        } else {
+                            HadIOError[0] = true;
+                        }
+                    } else if(GimmeFile(file) is IO.StreamReader stream) {
                         yield return new TaggedStreamReader(stream, file, file);
                         stream.Dispose();
                     } else {
@@ -263,7 +300,14 @@ static class FileIters {
                 foreach(TaggedStreamReader stream in GimmeDir(path, shouldOpen, HadIOError)) {
                     yield return stream;
                 }
-            } else if(GimmeFile(path) is IO.StreamReader stream) {
+            } else if(path == "-") {
+                if(GimmeStdin() is IO.StreamReader stream) {
+                    yield return new TaggedStreamReader(stream, "stdin", "stdin");
+                    stream.Dispose();
+                } else {
+                    HadIOError[0] = true;
+                }
+            }else if(GimmeFile(path) is IO.StreamReader stream) {
                 yield return new TaggedStreamReader(stream, path, path);
                 stream.Dispose();
             } else {
