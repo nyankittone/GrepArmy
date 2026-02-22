@@ -1,10 +1,9 @@
 ﻿// TODO: Clean up some aspects of the code (using statements)
-// TODO: Add --help
+// TODO: Suppress colored output of --help when stdout is redirected
 // TODO: Determine if it's fine that we grep through binary files. Also investigate why some files
 // in this repo don't display newlines the way they should - could it be fixed by checking what
 // encoding a file uses? UwU
-// TODO: Fix that weird out of range bug when missing the first pattern
-// TODO: Exit with 2 if an I/O error happened at any point
+// TODO: Open stdin instead of a file if a parameter is "-"
 
 using System;
 using IO = System.IO;
@@ -425,9 +424,15 @@ struct Args {
         }
     }
     
+    // TODO: Do not hardcode ANSI escape sequences in here; make the help text have coloring
+    // stripped out if stdout is redirected.
     private void PrintHelp() {
         Console.WriteLine(
-            "usage: grep [-iorRv] [--help] [--] <pattern> [(file or directory)...]\n\n" +
+            "\x1b[1musage:\x1b[m grep \x1b[1m[\x1b[96m-iorRv\x1b[0;1m]\x1b[m " + 
+            "\x1b[1m[\x1b[96m--help\x1b[0;1m]\x1b[m " + 
+            "\x1b[1m[\x1b[90m--\x1b[0;1m]\x1b[m " + 
+            "\x1b[1;91m<\x1b[93mpattern\x1b[91m>\x1b[m " +
+            "\x1b[1m[\x1b[93m(file or directory)\x1b[m...\x1b[1m]\x1b[m\n\n" +
             "This is a clone of the grep utility that is part of POSIX-like operating systems.\n" +
             "It scans though files and/or directories of files and matches individual lines in\n" +
             "each file against a regex pattern. On a match, the line in question is printed to\n" +
@@ -435,24 +440,24 @@ struct Args {
             "This version of grep implements a subset of the options expected in both the POSIX\n" +
             "spec and in GNU grep. This was written to test if I can write a decent grep clone\n" +
             "in C#, using the built-in regex parsing in .NET.\n\n" +
-            "Positionals:\n" +
-            "  pattern              regex pattern to match lines against.\n" +
-            "  (file or directory)  A path to either a file or directory on the file system.\n" +
+            "\x1b[1mPositionals:\x1b[m\n" +
+            "  \x1b[1;93mpattern\x1b[m              regex pattern to match lines against.\n" +
+            "  \x1b[1;93m(file or directory)\x1b[m  A path to either a file or directory on the file system.\n" +
             "                       Directories will only be opened if either -r or -R are\n" +
             "                       specified. If the parameter is \"-\", standard input is\n" +
             "                       opened instead of a file; use \"./-\" to refer to a file\n" +
             "                       named \"-\".\n\n" +
-            "Options:\n" +
-            "  -i      Perform case-insensitive matching.\n" +
-            "  -o      For each line match, print each substring that matchesd the pattern\n" +
+            "\x1b[1mOptions:\x1b[m\n" +
+            "  \x1b[1;96m-i\x1b[m      Perform case-insensitive matching.\n" +
+            "  \x1b[1;96m-o\x1b[m      For each line match, print each substring that matchesd the pattern\n" +
             "          line-by-line.\n" +
-            "  -r      Recursively search directories passed for pattern matches in their\n" +
+            "  \x1b[1;96m-r\x1b[m      Recursively search directories passed for pattern matches in their\n" +
             "          files, but don't open files or directories that are symlinks unless they\n" +
             "          are specified on the command line.\n" +
-            "  -R      Like -r, except it doesn't care about symlinks.\n" +
-            "  -v      Invert matches; print the lines that don't match against the pattern,\n" +
+            "  \x1b[1;96m-R\x1b[m      Like -r, except it doesn't care about symlinks.\n" +
+            "  \x1b[1;96m-v\x1b[m      Invert matches; print the lines that don't match against the pattern,\n" +
             "          and hide lines that do match.\n" +
-            "  --help  Print this help text and exit."
+            "  \x1b[1;96m--help\x1b[m  Print this help text and exit."
         );
     }
 
