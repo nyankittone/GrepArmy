@@ -1,6 +1,4 @@
-﻿// TODO: Clean up some aspects of the code (using statements)
-
-using System;
+﻿using System;
 using IO = System.IO;
 using RE = System.Text.RegularExpressions;
 using Coll = System.Collections.Generic;
