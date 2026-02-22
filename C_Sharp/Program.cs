@@ -354,7 +354,14 @@ struct Args {
     public RecurseOption Recursive {get; } = RecurseOption.DoNotRecurse;
 
     public string? Pattern {get; } = null;
-    public string[] Resources {get; }
+    public string[]? Resources {get; } = null;
+
+    private static void ParsingError(string message) {
+        Console.Error.WriteLine(
+            $"\x1b[1;91mfatal:\x1b[m {message}!\nRun `grep --help` for help."
+        );
+        Environment.Exit(3);
+    }
 
     public Args(string[] args) {
         Coll.List<string> Positional = new(args.Length);
@@ -408,9 +415,53 @@ struct Args {
         try {
             Pattern = Positional[0];
             Resources = Positional[1..].ToArray();
-        } catch(IndexOutOfRangeException) {
-            Console.Error.WriteLine("\x1b[1;91mfatal:\x1b[m no arguments provided!");
-            Environment.Exit(3);
+        } catch(ArgumentOutOfRangeException) {
+            if(!Help) {
+                ParsingError("no arguments provided");
+            }
+
+            Pattern = null;
+            Resources = null;
+        }
+    }
+    
+    private void PrintHelp(IO.StreamWriter stream) {
+        stream.WriteLine(
+            "usage: grep [-iorRv] [--help] [--] <pattern> [(file or directory)...]\n\n" +
+            "This is a clone of the grep utility that is part of POSIX-like operating systems.\n" +
+            "It scans though files and/or directories of files and matches individual lines in\n" +
+            "each file against a regex pattern. On a match, the line in question is printed to\n" +
+            "the standard output.\n" +
+            "This version of grep implements a subset of the options expected in both the POSIX\n" +
+            "spec and in GNU grep. This was written to test if I can write a decent grep clone\n" +
+            "in C#, using the built-in regex parsing in .NET.\n\n" +
+            "Positionals:\n" +
+            "  pattern              regex pattern to match lines against.\n" +
+            "  (file or directory)  A path to either a file or directory on the file system.\n" +
+            "                       Directories will only be opened if either -r or -R are\n" +
+            "                       specified. If the parameter is \"-\", standard input is\n" +
+            "                       opened instead of a file; use \"./-\" to refer to a file\n" +
+            "                       named \"-\".\n\n" +
+            "Options:\n" +
+            "  -i      Perform case-insensitive matching.\n" +
+            "  -o      For each line match, print each substring that matchesd the pattern\n" +
+            "          line-by-line.\n" +
+            "  -r      Recursively search directories passed for pattern matches in their\n" +
+            "          files, but don't open files or directories that are symlinks unless they\n" +
+            "          are specified on the command line.\n" +
+            "  -R      Like -r, except it doesn't care about symlinks.\n" +
+            "  -v      Invert matches; print the lines that don't match against the pattern,\n" +
+            "          and hide lines that do match.\n" +
+            "  --help  Print this help text and exit."
+        );
+
+        stream.Dispose();
+    }
+
+    public void ExitIfHelp() {
+        if(Help) {
+            PrintHelp(new IO.StreamWriter(Console.OpenStandardOutput()));
+            Environment.Exit(0);
         }
     }
 
@@ -444,6 +495,8 @@ struct Args {
 class Program {
     static void Main(string[] args) {
         Args parsed = new(args);
+        parsed.ExitIfHelp();
+
         Grepper grepper = parsed.MakeGrepper();
         Streamer streamer = parsed.MakeStreamer();
 
