@@ -1,10 +1,14 @@
 {
   "version": 2,
-  "dgSpecHash": "oY7N3o+Vb40=",
+  "dgSpecHash": "qEMm6B0ke3M=",
   "success": true,
   "projectFilePath": "/home/tiffany/Programming/Grep_Army/C_Sharp/C_Sharp.csproj",
   "expectedPackageFiles": [
-    "/home/tiffany/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.3/microsoft.aspnetcore.app.ref.10.0.3.nupkg.sha512"
+    "/home/tiffany/.nuget/packages/microsoft.net.illink.tasks/10.0.3/microsoft.net.illink.tasks.10.0.3.nupkg.sha512",
+    "/home/tiffany/.nuget/packages/microsoft.netcore.app.runtime.linux-x64/10.0.3/microsoft.netcore.app.runtime.linux-x64.10.0.3.nupkg.sha512",
+    "/home/tiffany/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.3/microsoft.aspnetcore.app.ref.10.0.3.nupkg.sha512",
+    "/home/tiffany/.nuget/packages/microsoft.aspnetcore.app.runtime.linux-x64/10.0.3/microsoft.aspnetcore.app.runtime.linux-x64.10.0.3.nupkg.sha512",
+    "/home/tiffany/.nuget/packages/microsoft.netcore.app.host.linux-x64/10.0.3/microsoft.netcore.app.host.linux-x64.10.0.3.nupkg.sha512"
   ],
   "logs": []
 }

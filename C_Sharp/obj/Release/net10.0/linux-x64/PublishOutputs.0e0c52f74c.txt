@@ -1,0 +1,2 @@
+/home/tiffany/Programming/Grep_Army/C_Sharp/bin/Release/net10.0/linux-x64/publish/C_Sharp.pdb
+/home/tiffany/Programming/Grep_Army/C_Sharp/bin/Release/net10.0/linux-x64/publish/C_Sharp
