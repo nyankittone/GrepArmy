@@ -199,36 +199,44 @@ static class FileIters {
         }
     }
 
-    public static Coll.IEnumerable<TaggedStreamReader> GimmeTaggedFile(string filename, ref bool HadIOError) {
+    public static Coll.IEnumerable<TaggedStreamReader> GimmeTaggedFile(string filename, bool[] HadIOError) {
         if(GimmeFile(filename) is IO.StreamReader stream) {
             yield return new TaggedStreamReader(stream, null, filename);
             stream.Dispose();
+        } else {
+            HadIOError[0] = true;
         }
     }
 
-    public static Coll.IEnumerable<TaggedStreamReader> GimmeFiles(string[] files, ref bool HadIOError) {
+    public static Coll.IEnumerable<TaggedStreamReader> GimmeFiles(string[] files, bool[] HadIOError) {
         foreach(string file in files) {
             if(GimmeFile(file) is IO.StreamReader stream) {
                 yield return new TaggedStreamReader(stream, file, file);
                 stream.Dispose();
+            } else {
+                HadIOError[0] = true;
             }
         }
     }
 
-    private static Coll.IEnumerable<TaggedStreamReader> GimmeDir(string dir, Func<IO.FileSystemInfo, bool> shouldOpen, ref bool HadIOError) {
+    private static Coll.IEnumerable<TaggedStreamReader> GimmeDir(string dir, Func<IO.FileSystemInfo, bool> shouldOpen, bool[] HadIOError) {
         // get files and return a stream of them
         // try {
             foreach(string file in IO.Directory.GetFiles(dir)) {
-                if(shouldOpen(new IO.FileInfo(file)) && GimmeFile(file) is IO.StreamReader stream) {
-                    yield return new TaggedStreamReader(stream, file, file);
-                    stream.Dispose();
+                if(shouldOpen(new IO.FileInfo(file))) {
+                    if(GimmeFile(file) is IO.StreamReader stream) {
+                        yield return new TaggedStreamReader(stream, file, file);
+                        stream.Dispose();
+                    } else {
+                        HadIOError[0] = true;
+                    }
                 }
             }
 
             // get directories, check if we can travel into them, and if yes, call this function again
             foreach(string subDir in IO.Directory.GetDirectories(dir)) {
                 if(shouldOpen(new IO.DirectoryInfo(subDir))) {
-                    foreach(TaggedStreamReader stream in GimmeDir(subDir, shouldOpen)) {
+                    foreach(TaggedStreamReader stream in GimmeDir(subDir, shouldOpen, HadIOError)) {
                         yield return stream;
                     }
                 }
@@ -239,26 +247,28 @@ static class FileIters {
     }
 
     public static Coll.IEnumerable<TaggedStreamReader> GimmeFilesRec (
-        string[] resources, Func<IO.FileSystemInfo, bool> shouldOpen, ref bool HadIOError
+        string[] resources, Func<IO.FileSystemInfo, bool> shouldOpen, bool[] HadIOError
     ) {
         if(resources.Length == 0) {
-            foreach(TaggedStreamReader stream in GimmeFilesRec(new string[]{"."}, shouldOpen)) {
+            foreach(TaggedStreamReader stream in GimmeFilesRec(new string[]{"."}, shouldOpen, HadIOError)) {
                 yield return stream;
             }
         }
 
         if(resources.Length == 1 && IO.File.Exists(resources[0])) {
-            foreach(TaggedStreamReader stream in GimmeTaggedFile(resources[0])) {
+            foreach(TaggedStreamReader stream in GimmeTaggedFile(resources[0], HadIOError)) {
                 yield return stream;
             }
         } else foreach(string path in resources) {
             if(IO.Directory.Exists(path)) {
-                foreach(TaggedStreamReader stream in GimmeDir(path, shouldOpen)) {
+                foreach(TaggedStreamReader stream in GimmeDir(path, shouldOpen, HadIOError)) {
                     yield return stream;
                 }
             } else if(GimmeFile(path) is IO.StreamReader stream) {
                 yield return new TaggedStreamReader(stream, path, path);
                 stream.Dispose();
+            } else {
+                HadIOError[0] = true;
             }
         }
     }
@@ -270,20 +280,22 @@ static class FileIters {
 // fundamental interfaces in C#, just like I know the fundamental traits in Rust.
 // Shoutout to inheritance, fr fr. Evil yet alluring, just like me >:3c
 abstract class Streamer {
-    public object HadIOError {get; protected set;} = false;
+    public bool[] HadIOError {get; protected set;} = new bool[] {false}; // trust me bro
     public abstract Coll.IEnumerable<TaggedStreamReader> GimmeStreams();
 }
 
 class StdinStreamer : Streamer {
     public override Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
+        IO.StreamReader? stdin = null;
         try {
-            var stdin = Console.OpenStandardInput();
-            yield return new TaggedStreamReader(stdin, null, "stdin");
-            stdin.Dispose();
+            stdin = new(Console.OpenStandardInput());
         } catch(IO.IOException e) {
             Console.Error.WriteLine($"\x1b[1;93mwarn:\x1b[m cannot open stdin: {e.Message}");
-            this.HadIOError = (object)true;
+            this.HadIOError[0] = true;
         }
+
+        yield return new TaggedStreamReader(stdin!, null, "stdin");
+        stdin!.Dispose();
     }
 }
 
@@ -294,7 +306,7 @@ class FileStreamer : Streamer {
     }
 
     public override Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
-        return FileIters.GimmeTaggedFile(filename);
+        return FileIters.GimmeTaggedFile(filename, this.HadIOError);
     }
 }
 
@@ -305,7 +317,7 @@ class FilesStreamer : Streamer {
     }
 
     public override Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
-        return FileIters.GimmeFiles(files);
+        return FileIters.GimmeFiles(files, this.HadIOError);
     }
 }
 
@@ -319,7 +331,7 @@ class RecFilesStreamer : Streamer {
     }
 
     public override Coll.IEnumerable<TaggedStreamReader> GimmeStreams() {
-        return FileIters.GimmeFilesRec(resources, shouldOpen);
+        return FileIters.GimmeFilesRec(resources, shouldOpen, this.HadIOError);
     }
 }
 
@@ -434,7 +446,10 @@ class Program {
             grepper.Grep(stream);
         }
 
-        Console.Error.WriteLine(streamer.HadIOError ? "Errors!" : "no errors :3");
-        Environment.Exit(grepper.EverMatched ? 0 : 1);
+        Environment.Exit((streamer.HadIOError[0], grepper.EverMatched) switch {
+            (false, false) => 0,
+            (true, false) => 1,
+            (_, true) => 2,
+        });
     }
 }
